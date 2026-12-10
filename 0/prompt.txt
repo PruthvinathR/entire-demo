@@ -1,0 +1,9 @@
+create a python application that validates component specs before they are passed into a simulation workflow. Donot add any code yet. but just setup the files and structure with validator.py, test_validator.py, component.json, README.md, CLAUDE.md
+
+---
+
+Implement material-specific wavelength validation. For this demo, use illustrative wavelength ranges of 1200–1600 nm for Si, 400–1600 nm for SiN and 600–1600 nm for TFLN. Keep the ranges configurable rather than hardcoding them into the validation logic. Explain your design decision and add unit tests. Do not commit until I approve.
+
+---
+
+Actually, these wavelength ranges should be specific to a fabrication process rather than a material. Refactor the implementation so different processes using the same material can have different wavelength ranges. Update the tests.

@@ -5,8 +5,18 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from processes import (
+    ProcessValidator,
+    register,
+    registered_validators,
+    unregister,
+)
+from processes.si_process_a import SiProcessAValidator
+from processes.sin_process_a import SinProcessAValidator
+from processes.tfln_process_a import TflnProcessAValidator
 from validator import (
     DEFAULT_RANGES_PATH,
+    get_process_validator,
     load_process_ranges,
     validate_file,
     validate_wavelength,
@@ -217,6 +227,93 @@ class TestConfigurableRanges(unittest.TestCase):
                 path = self.write_json(f"bad{i}.json", cfg)
                 with self.assertRaises(ValueError):
                     load_process_ranges(path)
+
+
+class TestProcessPlugins(unittest.TestCase):
+    def register_temporarily(self, name, cls):
+        register(name)(cls)
+        self.addCleanup(unregister, name)
+        return cls
+
+    def test_each_demo_process_has_its_own_plugin(self):
+        expected = {
+            "si_process_a": SiProcessAValidator,
+            "sin_process_a": SinProcessAValidator,
+            "tfln_process_a": TflnProcessAValidator,
+        }
+        registry = registered_validators()
+        for process, cls in expected.items():
+            with self.subTest(process=process):
+                self.assertIs(registry[process], cls)
+                self.assertIs(get_process_validator(process, DEMO_RANGES).__class__, cls)
+                self.assertEqual(cls.process_name, process)
+
+    def test_plugins_are_built_from_config_ranges(self):
+        custom = {"si_process_a": {"Si": (1500, 1600)}}
+        plugin = get_process_validator("si_process_a", custom)
+        self.assertIsInstance(plugin, SiProcessAValidator)
+        self.assertEqual(plugin.ranges, {"Si": (1500, 1600)})
+
+    def test_config_process_without_plugin_uses_base_class(self):
+        plugin = get_process_validator("si_process_b", MULTI_PROCESS_RANGES)
+        self.assertIs(type(plugin), ProcessValidator)
+        self.assertEqual(plugin.process_name, "si_process_b")
+
+    def test_plugin_without_config_entry_is_unknown_process(self):
+        self.register_temporarily("unconfigured", type("X", (ProcessValidator,), {}))
+        errors = validate_wavelength(spec("unconfigured", "Si", 1550), DEMO_RANGES)
+        self.assertIn("Unknown process 'unconfigured'", errors[0])
+
+    def test_plugin_can_add_process_specific_rule(self):
+        class NoOBandValidator(ProcessValidator):
+            def check_wavelength(self, material, wavelength_nm):
+                errors = super().check_wavelength(material, wavelength_nm)
+                if 1260 <= wavelength_nm <= 1360:
+                    errors.append("O-band not supported")
+                return errors
+
+        self.register_temporarily("si_process_b", NoOBandValidator)
+        self.assertEqual(
+            validate_wavelength(spec("si_process_b", "SiN", 1310), MULTI_PROCESS_RANGES),
+            ["O-band not supported"],
+        )
+        # Shared range check still runs.
+        self.assertIn(
+            "outside",
+            validate_wavelength(spec("si_process_b", "Si", 1400), MULTI_PROCESS_RANGES)[0],
+        )
+        # Other processes using the same material are unaffected.
+        self.assertEqual(
+            validate_wavelength(spec("si_process_a", "Si", 1310), MULTI_PROCESS_RANGES), []
+        )
+
+    def test_plugin_hooks_only_see_valid_fields(self):
+        calls = []
+
+        class Spy(ProcessValidator):
+            def check_material(self, material):
+                calls.append(("material", material))
+                return super().check_material(material)
+
+            def check_wavelength(self, material, wavelength_nm):
+                calls.append(("wavelength", wavelength_nm))
+                return super().check_wavelength(material, wavelength_nm)
+
+        self.register_temporarily("si_process_b", Spy)
+        validate_wavelength(spec("si_process_b", "Si", "x"), MULTI_PROCESS_RANGES)
+        validate_wavelength(spec("si_process_b", "GaAs", 1550), MULTI_PROCESS_RANGES)
+        validate_wavelength({"process": "si_process_b"}, MULTI_PROCESS_RANGES)
+        self.assertEqual(calls, [("material", "Si"), ("material", "GaAs")])
+
+    def test_duplicate_registration_rejected(self):
+        with self.assertRaises(ValueError):
+            register("si_process_a")(type("Dup", (ProcessValidator,), {}))
+        self.assertIs(registered_validators()["si_process_a"], SiProcessAValidator)
+
+    def test_only_process_validator_subclasses_can_register(self):
+        with self.assertRaises(TypeError):
+            register("bad")(object)
+        self.assertNotIn("bad", registered_validators())
 
 
 class TestValidateFile(unittest.TestCase):

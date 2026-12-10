@@ -4,11 +4,17 @@ Wavelength ranges belong to a fabrication process, not to a material alone:
 the same material can have different ranges in different processes. Ranges
 are data, not logic: they are loaded from ``process_ranges.json`` by default,
 and any caller can pass its own mapping.
+
+This module checks the parts of a spec that every process shares (field
+presence, wavelength type, known process) and hands the process-specific
+checks to a plugin class from the ``processes`` package.
 """
 
 import json
 import math
 from pathlib import Path
+
+from processes import validator_class_for
 
 DEFAULT_RANGES_PATH = Path(__file__).with_name("process_ranges.json")
 
@@ -60,20 +66,19 @@ def validate_wavelength(spec, process_ranges=None):
     material = spec.get("material")
     wavelength = spec.get("wavelength_nm")
 
+    plugin = None
     if process is None:
         errors.append("Missing required field 'process'")
     elif process not in process_ranges:
         known = ", ".join(sorted(process_ranges))
         errors.append(f"Unknown process {process!r}; expected one of: {known}")
+    else:
+        plugin = get_process_validator(process, process_ranges)
 
     if material is None:
         errors.append("Missing required field 'material'")
-    elif process in process_ranges and material not in process_ranges[process]:
-        supported = ", ".join(sorted(process_ranges[process]))
-        errors.append(
-            f"Material {material!r} is not available in process {process!r}; "
-            f"supported: {supported}"
-        )
+    elif plugin is not None:
+        errors.extend(plugin.check_material(material))
 
     if wavelength is None:
         errors.append("Missing required field 'wavelength_nm'")
@@ -83,13 +88,17 @@ def validate_wavelength(spec, process_ranges=None):
     if errors:
         return errors
 
-    low, high = process_ranges[process][material]
-    if not low <= wavelength <= high:
-        errors.append(
-            f"Wavelength {wavelength} nm is outside the {material} range "
-            f"[{low}, {high}] nm for process {process!r}"
-        )
-    return errors
+    return plugin.check_wavelength(material, wavelength)
+
+
+def get_process_validator(process, process_ranges):
+    """Build the validator plugin for ``process`` from its configured ranges.
+
+    Uses the class registered for the process, or the base ProcessValidator
+    if the config names a process that has no plugin of its own.
+    """
+    cls = validator_class_for(process)
+    return cls(process, process_ranges[process])
 
 
 def validate_file(spec_path, process_ranges=None):

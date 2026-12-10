@@ -6,7 +6,8 @@ A Python tool that validates component specs before they are passed into a simul
 
 | File | Purpose |
 | --- | --- |
-| `validator.py` | Validation logic for component specs |
+| `validator.py` | Public validation API; checks shared fields, then calls the process plugin |
+| `processes/` | One validation plugin class per fabrication process |
 | `process_ranges.json` | Allowed wavelength range per fabrication process and material (configurable) |
 | `test_validator.py` | Unit tests for the validator |
 | `component.json` | Example component spec used as input |
@@ -45,6 +46,26 @@ To change a range, or add a process or material, edit `process_ranges.json`; no 
 ```
 
 Top-level keys starting with `_` are treated as comments.
+
+## Process plugins
+
+Each fabrication process has its own validator class in `processes/`, a subclass of `ProcessValidator` registered under the process name:
+
+```python
+# processes/si_process_b.py
+from .base import ProcessValidator, register
+
+@register("si_process_b")
+class SiProcessBValidator(ProcessValidator):
+    def check_wavelength(self, material, wavelength_nm):
+        errors = super().check_wavelength(material, wavelength_nm)  # shared range check
+        # ... rules that only apply to si_process_b
+        return errors
+```
+
+Every module in `processes/` is imported automatically, so adding a file is enough. The process must also have ranges in `process_ranges.json`: ranges stay in config, and plugins only add rules. A process in the config with no plugin of its own is validated by the base class.
+
+`validator.py` checks what every process shares (required fields, wavelength type, known process) before calling a plugin, so the hooks only see a present material and a finite numeric wavelength.
 
 ## Usage
 

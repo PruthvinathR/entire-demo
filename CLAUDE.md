@@ -22,3 +22,8 @@ This project validates component specs (JSON) before they are handed to a simula
 - Validators return a list of error strings (empty = valid) rather than raising, so all problems in a spec are reported at once. A malformed config file, by contrast, raises `ValueError`.
 - The demo process names and wavelength ranges are illustrative, not real process data.
 - Run tests with `python3 -m unittest -v`.
+
+<!-- entire-agent:begin -->
+Read .entire/agent-guide.md for this repository's workflow, source inspection, and verification guidance.
+@.entire/agent-guide.md
+<!-- entire-agent:end -->

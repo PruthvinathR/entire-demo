@@ -1,0 +1,12 @@
+{
+  "_comment": "Illustrative wavelength ranges in nm (inclusive) per fabrication process and material, for demo purposes only. A process may list several materials, and the same material may have different ranges in different processes.",
+  "si_process_a": {
+    "Si": {"min_nm": 1200, "max_nm": 1600}
+  },
+  "sin_process_a": {
+    "SiN": {"min_nm": 400, "max_nm": 1600}
+  },
+  "tfln_process_a": {
+    "TFLN": {"min_nm": 600, "max_nm": 1600}
+  }
+}

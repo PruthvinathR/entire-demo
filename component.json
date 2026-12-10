@@ -1,0 +1,6 @@
+{
+  "name": "example_waveguide",
+  "process": "sin_process_a",
+  "material": "SiN",
+  "wavelength_nm": 1310
+}

@@ -1,0 +1,1 @@
+Refactor the validator into a plugin-based architecture with separate validation classes for each fabrication process. Preserve the existing behaviour and run the tests. Commit the experimental implementation.

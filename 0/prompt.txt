@@ -1,0 +1,1 @@
+This introduces too much complexity for our current requirements. Explain the trade-offs of the plugin architecture, but do not make any further changes.
